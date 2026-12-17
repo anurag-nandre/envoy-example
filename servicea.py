@@ -1,6 +1,6 @@
 import os
 import requests
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import time
 
 
@@ -54,6 +54,23 @@ def call_serviceC():
         return jsonify(message="Request to Service B succeeded", serviceB_response=response.text), response.status_code
     except requests.exceptions.RequestException as e:
         return jsonify(message="Request to Service B failed", error=str(e)), 500
+
+@app.route('/webhook', methods=['GET'])
+def webhook():
+    """Mimic a Twilio GET webhook: data arrives in the query string.
+
+    Used to check whether the Envoy sidecar access log records the query string.
+    Example (use test values only, never real data):
+      curl 'http://<host>/webhook?MessageSid=SM00000000000000000000000000000000&From=%2B15005550006&To=%2B15005550001&Body=hello%20world'
+    Add status=<code> (400-599) to force a non-2xx response; by default the otel collector only
+    ships non-2xx Envoy access log lines to Athena/ClickHouse.
+    """
+    status = request.args.get('status', default=200, type=int)
+    if status != 200 and not 400 <= status <= 599:
+        status = 400
+    # Echo only the parameter names, never the values.
+    return jsonify(message="Webhook received", params=sorted(request.args.keys())), status
+
 
 @app.route('/healthcheck', methods=['GET'])
 def call_service_healthcheck():
